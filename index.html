@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Death Valley – Live-Temperatur</title>
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#111111" />
+  <!-- Display fonts for strong, present typography -->
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg-from: hsl(10 90% 18%);
+      --bg-to: hsl(35 90% 8%);
+      --fg: #fff;
+      --muted: color-mix(in oklab, white 65%, transparent);
+      --card: color-mix(in oklab, white 6%, transparent);
+      --shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--fg);
+      background: radial-gradient(1200px 800px at 70% -10%, var(--bg-from), transparent 70%),
+                  radial-gradient(1200px 800px at -10% 110%, var(--bg-to), #0a0a0a 70%),
+                  linear-gradient(180deg, #0b0b0b, #111);
+      min-height:100dvh;
+      display:grid; place-items:center;
+    }
+
+    .wrap{
+      width:min(1100px, 92vw);
+      margin:auto;
+      display:grid;
+      gap:1.2rem;
+      padding: clamp(20px, 5vw, 48px);
+      text-align:center;
+    }
+
+    .badge{
+      display:inline-flex; align-items:center; gap:.6rem;
+      background: var(--card);
+      border: 1px solid color-mix(in oklab, white 10%, transparent);
+      padding:.55rem .85rem; border-radius:999px;
+      font-size: .9rem; letter-spacing:.02em;
+      backdrop-filter: blur(6px) saturate(120%);
+      box-shadow: var(--shadow);
+    }
+
+    .title{
+      margin:0;
+      font-weight:600; letter-spacing:.02em;
+      font-size: clamp(1.2rem, 2.6vw, 1.8rem);
+      color: var(--muted);
+    }
+
+    .temp{
+      display:flex; align-items:flex-end; justify-content:center; gap:.5rem;
+      line-height:1;
+      filter: drop-shadow(0 12px 30px rgba(0,0,0,.45));
+    }
+
+    #value{
+      font-family: "Bebas Neue", system-ui, sans-serif;
+      font-size: clamp(6rem, 22vw, 22rem);
+      letter-spacing: .02em;
+      font-weight: 400;
+    }
+
+    #unit{
+      font-family: Inter, system-ui, sans-serif;
+      font-size: clamp(1.6rem, 4vw, 3rem);
+      margin-bottom: clamp(16px, 2.5vw, 28px);
+      opacity:.85;
+    }
+
+    .meta{ display:flex; gap:1rem; align-items:center; justify-content:center; flex-wrap:wrap; color: var(--muted); }
+    .meta .dot{ width:6px; height:6px; border-radius:999px; background: currentColor; opacity:.5 }
+
+    .controls{ display:flex; gap:.6rem; align-items:center; justify-content:center; flex-wrap:wrap; }
+    .btn{
+      appearance:none; cursor:pointer; border:none;
+      background: var(--card);
+      color: var(--fg);
+      padding:.8rem 1rem; border-radius:14px;
+      font-weight:600; letter-spacing:.02em; font-size: .95rem;
+      border: 1px solid color-mix(in oklab, white 10%, transparent);
+      transition: transform .08s ease, background .2s ease, border-color .2s ease;
+      box-shadow: var(--shadow);
+    }
+    .btn:hover{ transform: translateY(-1px); }
+    .btn:active{ transform: translateY(0); }
+
+    .ghost{ background: transparent; border-color: color-mix(in oklab, white 18%, transparent); }
+
+    .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+
+    .err{ color:#ffb3b3; }
+
+    .footer{ margin-top: .6rem; color: var(--muted); font-size:.9rem }
+    a{ color: inherit }
+
+    @media (prefers-reduced-motion: no-preference){
+      .fade-in{ animation: fade .6s ease both; }
+      @keyframes fade{ from{ opacity:0; transform: translateY(6px) scale(.995) } to{ opacity:1; transform:none } }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap fade-in" aria-live="polite">
+    <div class="badge" id="status">
+      <span id="status-dot" class="dot" style="width:10px;height:10px;border-radius:999px;background:#a3a3a3"></span>
+      <span>Live aus dem Death Valley</span>
+    </div>
+
+    <h1 class="title" id="place">Furnace Creek, Death Valley, CA</h1>
+
+    <div class="temp" role="group" aria-label="Aktuelle Temperatur">
+      <div id="value" aria-live="polite" aria-atomic="true">--</div>
+      <div id="unit">°C</div>
+    </div>
+
+    <div class="meta" id="meta">
+      <span id="time">—</span>
+      <span class="dot"></span>
+      <span id="model">Quelle: Open‑Meteo</span>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="refresh">Aktualisieren</button>
+      <button class="btn ghost" id="toggle">In °F anzeigen</button>
+      <button class="btn ghost" id="copy">Share-Link kopieren</button>
+    </div>
+
+    <div class="footer">
+      <span id="err" class="err" role="alert" aria-live="assertive"></span>
+    </div>
+  </main>
+
+  <script>
+    // Configuration — coordinates near the official Death Valley station
+    // (NOAA GHCND:USC00042319) at Furnace Creek.
+    const CONFIG = {
+      latitude: 36.46263,
+      longitude: -116.86720,
+      place: "Furnace Creek, Death Valley, CA",
+      timezone: "America/Los_Angeles"
+    };
+
+    const el = {
+      value: document.getElementById('value'),
+      unit: document.getElementById('unit'),
+      time: document.getElementById('time'),
+      model: document.getElementById('model'),
+      statusDot: document.getElementById('status-dot'),
+      refresh: document.getElementById('refresh'),
+      toggle: document.getElementById('toggle'),
+      copy: document.getElementById('copy'),
+      err: document.getElementById('err')
+    };
+
+    let state = {
+      unit: 'C',        // 'C' or 'F' for display
+      tempC: null,      // last fetched temperature in Celsius
+      lastISO: null
+    };
+
+    const fmt = new Intl.DateTimeFormat('de-CH', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: CONFIG.timezone
+    });
+
+    function cToF(c){ return (c * 9/5) + 32; }
+    function round1(x){ return Math.round(x * 10) / 10; }
+
+    function setHeatPalette(tempC){
+      // Map temperature (°C) to hue: cold→blue(210), hot→red(10)
+      const t = Math.max(-10, Math.min(50, tempC ?? 35));
+      const hue = 210 - ((t + 10) / 60) * 200; // -10°C→210, 50°C→10
+      const from = `hsl(${hue} 90% 18%)`;
+      const to = `hsl(${Math.max(hue-25, 5)} 90% 8%)`;
+      document.documentElement.style.setProperty('--bg-from', from);
+      document.documentElement.style.setProperty('--bg-to', to);
+      // Update PWA theme color for nice mobile chrome tint
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if(metaTheme) metaTheme.setAttribute('content', `hsl(${hue} 80% 12%)`);
+    }
+
+    async function fetchCurrent(){
+      setStatus('loading');
+      el.err.textContent = '';
+      try{
+        const url = new URL('https://api.open-meteo.com/v1/forecast');
+        url.searchParams.set('latitude', CONFIG.latitude);
+        url.searchParams.set('longitude', CONFIG.longitude);
+        url.searchParams.set('timezone', CONFIG.timezone);
+        // Request in Celsius and convert in UI if needed
+        url.searchParams.set('current', 'temperature_2m');
+        url.searchParams.set('temperature_unit', 'celsius');
+
+        const res = await fetch(url.toString(), { cache: 'no-store' });
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const temp = data?.current?.temperature_2m;
+        const time = data?.current?.time;
+        if(typeof temp !== 'number' || !time) throw new Error('Unerwartete Antwort');
+        state.tempC = temp;
+        state.lastISO = time;
+        render();
+        setStatus('ok');
+      }catch(err){
+        console.error(err);
+        el.err.textContent = 'Konnte die Temperatur nicht laden. Prüfe deine Internetverbindung oder versuche es erneut.';
+        setStatus('error');
+      }
+    }
+
+    function render(){
+      if(state.tempC == null){ el.value.textContent = '--'; return; }
+      const show = state.unit === 'C' ? state.tempC : cToF(state.tempC);
+      el.value.textContent = `${round1(show).toLocaleString('de-CH')}`;
+      el.unit.textContent = state.unit === 'C' ? '°C' : '°F';
+      setHeatPalette(state.tempC);
+      // Time
+      try{
+        const dt = new Date(state.lastISO);
+        el.time.textContent = `Stand: ${fmt.format(dt)}`;
+      }catch{ el.time.textContent = 'Stand: —'; }
+    }
+
+    function setStatus(kind){
+      const dot = el.statusDot;
+      if(kind === 'loading'){ dot.style.background = '#a3a3a3'; dot.style.boxShadow = '0 0 0 0 #a3a3a3'; }
+      if(kind === 'ok'){ dot.style.background = '#22c55e'; dot.style.boxShadow = '0 0 0 6px color-mix(in oklab, #22c55e 20%, transparent)'; }
+      if(kind === 'error'){ dot.style.background = '#ef4444'; dot.style.boxShadow = '0 0 0 6px color-mix(in oklab, #ef4444 20%, transparent)'; }
+    }
+
+    // UI Events
+    el.refresh.addEventListener('click', fetchCurrent);
+    el.toggle.addEventListener('click', () => {
+      state.unit = state.unit === 'C' ? 'F' : 'C';
+      el.toggle.textContent = state.unit === 'C' ? 'In °F anzeigen' : 'In °C anzeigen';
+      render();
+    });
+    el.copy.addEventListener('click', async () => {
+      try{
+        const url = new URL(window.location.href);
+        url.searchParams.set('lat', CONFIG.latitude);
+        url.searchParams.set('lon', CONFIG.longitude);
+        url.searchParams.set('tz', CONFIG.timezone);
+        await navigator.clipboard.writeText(url.toString());
+        el.err.textContent = 'Link kopiert!';
+        setTimeout(() => el.err.textContent = '', 2000);
+      }catch{ el.err.textContent = 'Konnte Link nicht kopieren'; }
+    });
+
+    // Optional: URL overrides (?lat=&lon=&tz=)
+    (function readURL(){
+      const u = new URL(window.location.href);
+      const lat = parseFloat(u.searchParams.get('lat'));
+      const lon = parseFloat(u.searchParams.get('lon'));
+      const tz = u.searchParams.get('tz');
+      if(Number.isFinite(lat)) CONFIG.latitude = lat;
+      if(Number.isFinite(lon)) CONFIG.longitude = lon;
+      if(tz) CONFIG.timezone = tz;
+    })();
+
+    // Kick off
+    fetchCurrent();
+  </script>
+</body>
+</html>
